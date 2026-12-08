@@ -8,6 +8,10 @@ date: "2026-12-08"
 knitr::opts_chunk$set(echo = TRUE)
 
 print("hello")
+
+print("yes")
+
+print("wow")
 ```
 
 outline-
