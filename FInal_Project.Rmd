@@ -7,16 +7,233 @@ date: "2026-12-08"
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 
-print("hello")
+# libraries
+# install.packages("WDI") if you don't have it yet
+library(WDI)
+library(car)
+```
 
-print("yes")
+## Data
 
-print("wow")
+Our goal is to predict **life expectancy** for countries around the world. We start with the World Bank 2024 dataset from class, and then use the `WDI` package to pull a few more health and development variables from the World Bank API. We also get each country's region and income group from the World Bank's country information (this comes along with `WDI()` when we set `extra = TRUE`).
+
+Variables we keep:
+
+* `LifeExp` - life expectancy at birth, years (**response**)
+* `Fertility` - births per woman (WB 2024)
+* `Rural` - rural population, % of total (WB 2024)
+* `PM2.5` - mean annual exposure to PM2.5 air pollution, micrograms per cubic meter (WB 2024)
+* `HealthExp` - current health expenditure per capita, current US$ (WDI: `SH.XPD.CHEX.PC.CD`)
+* `Sanitation` - people using at least basic sanitation services, % of population (WDI: `SH.STA.BASS.ZS`)
+* `Undernourish` - prevalence of undernourishment, % of population (WDI: `SN.ITK.DEFC.ZS`)
+* `Region` - World Bank region (categorical, 6 levels; North America is combined with Europe & Central Asia because it only has 2-3 countries)
+* `Income` - World Bank income group (categorical, 4 levels: Low, Lower middle, Upper middle, High)
+
+We leave out `InfMort` on purpose. Infant deaths are part of how life expectancy is calculated, so using it as a predictor would basically be predicting life expectancy with itself.
+
+We also leave out `GNI`. The World Bank's income groups are defined using GNI per capita, so `GNI` and `Income` would carry almost the same information; we keep `Income` as our second categorical variable, and `HealthExp` already captures how much money a country spends. We drop `Measles` because most countries are bunched near 90-99% coverage, so it doesn't vary much and overlaps with health spending.
+
+### 1. Get the World Bank 2024 data
+
+```{r}
+# loading the WB 2024 data from class
+wb <- read.csv("https://raw.githubusercontent.com/jreuning/sds230_data/refs/heads/main/WB_2024.csv", as.is = TRUE)
+
+# looking at the data
+head(wb)
+dim(wb)
+names(wb)
+
+# keeping only the columns we want
+wb <- wb[ , c("Country", "LifeExp", "Fertility", "Rural", "PM2.5")]
+```
+
+### 2. Get additional variables with WDI
+
+`WDI()` pulls each indicator for every country (and every aggregate, like "Sub-Saharan Africa" or "World") for each year we ask for. Not every country reports every indicator every year, so we pull 2017-2023 and then keep the **most recent non-missing value** for each country.
+
+```{r}
+# pulling indicators from the World Bank API, naming them as we go
+wdi <- WDI(country = "all",
+           indicator = c(HealthExp = "SH.XPD.CHEX.PC.CD",
+                         Sanitation = "SH.STA.BASS.ZS",
+                         Undernourish = "SN.ITK.DEFC.ZS"),
+           start = 2017, end = 2023, extra = TRUE)
+
+# looking at the data
+head(wdi)
+dim(wdi)
+```
+
+The WDI pull includes aggregates (regions, income groups, "World", etc.) that are not countries. These have `region` equal to "Aggregates", so we remove them.
+
+```{r}
+# looking at regions, including the aggregates
+table(wdi$region, useNA = "ifany")
+
+# removing aggregates and anything without a region
+wdi <- wdi[wdi$region != "Aggregates" & !is.na(wdi$region) & wdi$region != "", ]
+
+# number of countries left
+length(unique(wdi$country))
+```
+
+Now we collapse to one row per country, keeping the most recent year that has data for each variable.
+
+```{r}
+# sorting so the most recent year is first for each country
+wdi <- wdi[order(wdi$country, -wdi$year), ]
+
+# function to grab the first non-missing value (i.e. the most recent year)
+latest <- function(x) {
+  x[!is.na(x)][1]
+}
+
+# most recent value of each indicator for each country
+wdi_latest <- aggregate(cbind(HealthExp, Sanitation, Undernourish) ~ country, data = wdi,
+                        FUN = latest, na.action = na.pass)
+
+# region and income are the same every year, so just take one row per country
+wdi_info <- wdi[!duplicated(wdi$country), c("country", "region", "income")]
+
+# putting them together
+wdi_latest <- merge(wdi_latest, wdi_info, by = "country")
+
+# renaming so names match wb
+names(wdi_latest) <- c("Country", "HealthExp", "Sanitation", "Undernourish", "Region", "Income")
+
+head(wdi_latest)
+dim(wdi_latest)
+```
+
+### 3. Match countries and merge
+
+The country names in the class dataset and the WDI pull should mostly be the same, but the World Bank has changed some spellings over time (e.g. "Turkey" vs "Turkiye"). Let's check which countries don't match.
+
+```{r}
+# which countries match?
+both <- intersect(wb$Country, wdi_latest$Country)
+length(both)
+
+# which wb countries didn't find a match in wdi?
+(nomatch <- wb$Country[!wb$Country %in% both])
+
+# are the unmatched countries in wdi under a different name?
+grep("Naoero|Puerto|Somal", wdi_latest$Country, value = TRUE)
+
+# renaming wdi countries to match wb
+wdi_latest$Country <- gsub("Naoero", "Nauru", wdi_latest$Country, fixed = TRUE)
+wdi_latest$Country <- gsub("Puerto Rico (US)", "Puerto Rico", wdi_latest$Country, fixed = TRUE)
+wdi_latest$Country <- gsub("Somalia, Fed. Rep.", "Somalia", wdi_latest$Country, fixed = TRUE)
+
+# checking that everything matches now
+both <- intersect(wb$Country, wdi_latest$Country)
+wb$Country[!wb$Country %in% both]
+```
+
+
+
+```{r}
+# merging wb and wdi data by country
+le <- merge(wb, wdi_latest, by = "Country")
+
+head(le)
+dim(le)
+```
+
+### 4. Clean the data
+
+First, the categorical variables. We shorten the income labels (drop the word "income") so they fit on plots, and code "Not classified" as missing.
+
+```{r}
+# looking at income groups
+table(le$Income, useNA = "ifany")
+
+# removing " income" from the labels
+le$Income <- gsub(" income", "", le$Income)
+
+# not classified is really missing
+le$Income[le$Income == "Not classified" | le$Income == ""] <- NA
+
+# making income a factor, in order from low to high
+le$Income <- factor(le$Income, levels = c("Low", "Lower middle", "Upper middle", "High"))
+table(le$Income, useNA = "ifany")
 ```
 
 ```{r}
-wb <- read.csv("https://raw.githubusercontent.com/jreuning/sds230_data/refs/heads/main/WB_2024.csv")
+# looking at regions
+table(le$Region, useNA = "ifany")
+
+# shortening the region names so they fit on plots
+le$Region <- gsub(" & ", "/", le$Region)
+le$Region <- gsub("Latin America", "Lat Am", le$Region)
+le$Region <- gsub("Middle East/North Africa", "MidEast/N Africa", le$Region)
+le$Region <- gsub("Europe/Central Asia", "Europe/C Asia", le$Region)
+
+# North America is only the US, Canada, and Bermuda, which is too few for a group,
+# so we combine it with Europe/Central Asia
+le$Region <- gsub("North America", "Europe/C Asia", le$Region)
+le$Region <- gsub("Europe/C Asia", "Europe/C Asia/N Am", le$Region)
+
+# making region a factor
+le$Region <- factor(le$Region)
+table(le$Region, useNA = "ifany")
 ```
 
+Next, missing values. Let's see how many are missing for each variable.
 
+```{r}
+# number missing for each variable
+colSums(is.na(le))
+
+# countries missing life expectancy (these are mostly small territories)
+le$Country[is.na(le$LifeExp)]
+```
+
+We keep only countries with complete data for all of our variables (maybe?)
+
+```{r}
+# number of countries before
+##nrow(le)
+
+# getting complete cases
+##le <- le[complete.cases(le), ]
+
+# number of countries after
+##nrow(le)
+```
+
+Finally, `HealthExp` is very right skewed (a few very rich countries), so we add a log version to use in our analysis.
+
+```{r}
+# looking at the skew
+par(mfrow = c(1, 2))
+hist(le$HealthExp, col = "lightblue", main = "Health Expenditure per capita",
+     xlab = "Health Expenditure per capita (US$)")
+
+# making log version
+le$logHealthExp <- log(le$HealthExp)
+
+hist(le$logHealthExp, col = "lightgreen", main = "Log Health Expenditure per capita",
+     xlab = "Log Health Expenditure per capita")
+par(mfrow = c(1, 1))
+```
+
+### 5. Final dataset
+
+```{r}
+# final look at the data
+head(le)
+dim(le)
+str(le)
+summary(le)
+
+# countries per region and income group
+table(le$Region, le$Income)
+```
+
+```{r}
+# saving a copy so we don't have to hit the API every time we knit
+write.csv(le, "life_exp_clean.csv", row.names = FALSE)
+```
 
