@@ -237,3 +237,103 @@ table(le$Region, le$Income)
 write.csv(le, "life_exp_clean.csv", row.names = FALSE)
 ```
 
+
+## Descriptive Plots
+
+```{r, include = FALSE}
+# libraries for plots
+library(corrplot)
+
+# colors for the regions (same order as levels(le$Region))
+region_cols <- c("darkorange", "royalblue", "forestgreen", "purple", "brown", "red")
+le$RegionCol <- region_cols[as.numeric(le$Region)]
+```
+
+### Figure 1: Distribution of life expectancy and health expenditure
+
+```{r, fig.height = 7}
+par(mfrow = c(2, 2))
+
+# histogram of life expectancy
+hist(le$LifeExp, col = "lightblue", breaks = 15, main = "Life Expectancy",
+     xlab = "Life Expectancy (years)")
+
+# normal quantile plot of life expectancy
+qqPlot(le$LifeExp, pch = 19, col = "red", col.lines = "blue", id = FALSE,
+       main = "Normal Quantile Plot of Life Expectancy", ylab = "Life Expectancy (years)")
+
+# raw health expenditure vs. log health expenditure
+hist(le$HealthExp, col = "lightblue", breaks = 15, main = "Health Expenditure per capita",
+     xlab = "Health Expenditure per capita (US$)")
+hist(le$logHealthExp, col = "lightgreen", breaks = 15, main = "Log Health Expenditure per capita",
+     xlab = "ln(Health Expenditure per capita)")
+
+par(mfrow = c(1, 1))
+```
+
+### Figure 2: Life expectancy vs. health expenditure, by region
+
+```{r}
+# scatterplot colored by region
+plot(LifeExp ~ logHealthExp, data = le, pch = 19, col = le$RegionCol,
+     xlab = "ln(Health Expenditure per capita)", ylab = "Life Expectancy (years)",
+     main = "Life Expectancy vs. Log Health Expenditure")
+
+# adding regression line
+abline(lm(LifeExp ~ logHealthExp, data = le), lwd = 3, lty = 2)
+
+# correlation in the corner
+mtext(paste("r =", round(cor(le$LifeExp, le$logHealthExp), 2)), side = 3, adj = 0)
+
+legend("bottomright", levels(le$Region), col = region_cols, pch = 19, cex = .8)
+```
+
+### Figure 3: Adding fertility (bubble plot)
+
+Same plot as Figure 2, but the size of each point shows the fertility rate.
+
+```{r}
+# scaling point size by fertility (births per woman)
+plot(LifeExp ~ logHealthExp, data = le, pch = 21, bg = adjustcolor(le$RegionCol, alpha.f = .5),
+     cex = le$Fertility / 1.5,
+     xlab = "ln(Health Expenditure per capita)", ylab = "Life Expectancy (years)",
+     main = "Life Expectancy vs. Log Health Expenditure\n(point size = fertility rate)")
+
+legend("bottomright", levels(le$Region), pt.bg = region_cols, pch = 21, cex = .8)
+legend("topleft", c("2 births", "4 births", "6 births"), pch = 21, pt.cex = c(2, 4, 6) / 1.5,
+       bty = "n", y.intersp = 1.8, x.intersp = 1.8)
+```
+
+### Figure 4: Life expectancy by region and income group
+
+```{r, fig.height = 5, fig.width = 10}
+par(mfrow = c(1, 2), mar = c(9, 4, 4, 1))
+
+# boxplot by region, with means as red dots
+boxplot(LifeExp ~ Region, data = le, col = region_cols, las = 2, xlab = "",
+        ylab = "Life Expectancy (years)", main = "Life Expectancy by Region")
+mean_region <- tapply(le$LifeExp, le$Region, mean)
+points(mean_region, col = "red", pch = 19)
+
+# boxplot by income group, with means as red dots
+boxplot(LifeExp ~ Income, data = le, col = "lightblue", las = 2, xlab = "",
+        ylab = "Life Expectancy (years)", main = "Life Expectancy by Income Group")
+mean_income <- tapply(le$LifeExp, le$Income, mean)
+points(mean_income, col = "red", pch = 19)
+
+par(mfrow = c(1, 1), mar = c(5, 4, 4, 2))
+```
+
+### Figure 5: Correlations between continuous variables
+
+```{r}
+# just the continuous variables (response first)
+le_cont <- le[ , c("LifeExp", "logHealthExp", "Fertility", "Sanitation", "Undernourish",
+                   "Rural", "PM2.5")]
+
+# correlation plot with significance test for each correlation
+sigcorr <- cor.mtest(le_cont, conf.level = .95)
+corrplot.mixed(cor(le_cont), lower.col = "black", upper = "ellipse", tl.col = "black",
+               number.cex = .7, tl.pos = "lt", tl.cex = .7, p.mat = sigcorr$p, sig.level = .05)
+```
+
