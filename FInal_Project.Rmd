@@ -283,7 +283,7 @@ plot(LifeExp ~ logHealthExp, data = le, pch = 19, col = le$RegionCol,
 abline(lm(LifeExp ~ logHealthExp, data = le), lwd = 3, lty = 2)
 
 # correlation in the corner
-mtext(paste("r =", round(cor(le$LifeExp, le$logHealthExp), 2)), side = 3, adj = 0)
+mtext(paste("r =", round(cor(le$LifeExp, le$logHealthExp, use = "complete.obs"), 2)), side = 3, adj = 0)
 
 legend("bottomright", levels(le$Region), col = region_cols, pch = 19, cex = .8)
 ```
@@ -331,9 +331,205 @@ par(mfrow = c(1, 1), mar = c(5, 4, 4, 2))
 le_cont <- le[ , c("LifeExp", "logHealthExp", "Fertility", "Sanitation", "Undernourish",
                    "Rural", "PM2.5")]
 
-# correlation plot with significance test for each correlation
-sigcorr <- cor.mtest(le_cont, conf.level = .95)
-corrplot.mixed(cor(le_cont), lower.col = "black", upper = "ellipse", tl.col = "black",
-               number.cex = .7, tl.pos = "lt", tl.cex = .7, p.mat = sigcorr$p, sig.level = .05)
+library(PerformanceAnalytics)
+
+# getting matrix plot of continuous variables
+chart.Correlation(le_cont)
+```
+## Basic Tests
+
+### t-test and bootstrap CI: rural vs. urban countries
+
+Do countries where most people live in rural areas have lower life expectancy than mostly urban countries? We split countries at 50% rural.
+
+```{r}
+# making a rural majority group
+le$RuralGrp <- ifelse(le$Rural > 50, "Rural", "Urban")
+table(le$RuralGrp)
+
+# t-test
+(test1 <- t.test(LifeExp ~ RuralGrp, data = le))
 ```
 
+Bootstrap confidence interval for the difference in means (Rural - Urban), compared with the t-test interval.
+
+```{r}
+set.seed(230)
+N <- 10000
+diffmeans <- rep(NA, N)
+
+# life expectancy for each group (na.omit drops any countries missing Rural or LifeExp)
+rural_le <- na.omit(le$LifeExp[le$RuralGrp == "Rural"])
+urban_le <- na.omit(le$LifeExp[le$RuralGrp == "Urban"])
+
+for (i in 1:N) {
+  sR <- sample(rural_le, length(rural_le), replace = TRUE)
+  sU <- sample(urban_le, length(urban_le), replace = TRUE)
+  diffmeans[i] <- mean(sR) - mean(sU)
+}
+
+# bootstrap CI
+(boot_ci <- quantile(diffmeans, c(0.025, 0.975)))
+
+# histogram of bootstrap differences with both CI's
+hist(diffmeans, col = "blue", breaks = 50, main = "Bootstrapped Diff in Mean Life Expectancy (Rural - Urban)",
+     xlab = "Difference in Mean Life Expectancy (years)")
+abline(v = boot_ci, lwd = 3, col = "red")
+abline(v = test1$conf.int, lwd = 3, col = "green", lty = 2)
+legend("topright", c("Original CI", "Boot CI"), lwd = 3, col = c("green", "red"), lty = c(2, 1))
+```
+
+*Discussion here? is the difference significant,  how close are the bootstrap and t-test intervals*
+
+### Correlation: life expectancy and health spending
+
+```{r}
+# correlation test between life expectancy and log health spending
+cor.test(le$LifeExp, le$logHealthExp)
+```
+
+*Discuss: strength and direction of the correlation and whether it is significant.*
+
+## Permutation Test - Air Pollution and Life Expectancy
+
+Is air pollution (PM2.5) related to life expectancy? We use a permutation test on the correlation: if there is no relationship, shuffling life expectancy across countries shouldn't change the correlation much.
+
+```{r}
+# keeps only complete cases of columsn we are using
+le_pm <- le[complete.cases(le[ , c("LifeExp", "PM2.5")]), ]
+
+# actual correlation
+(actualcor <- cor(le_pm$LifeExp, le_pm$PM2.5))
+
+# permutation test - shuffle life expectancy 10,000 times
+set.seed(230)
+N <- 10000
+corvals <- rep(NA, N)
+for (i in 1:N) {
+  fakeLE <- sample(le_pm$LifeExp)
+  corvals[i] <- cor(fakeLE, le_pm$PM2.5)
+}
+
+# histogram of permuted correlations with the actual correlation
+hist(corvals, col = "yellow", breaks = 40, xlim = range(c(corvals, actualcor)),
+     main = "Permuted Correlations, Life Expectancy vs. PM2.5",
+     xlab = "Correlation")
+abline(v = actualcor, col = "blue", lwd = 3)
+
+# two-sided p-value
+mean(abs(corvals) >= abs(actualcor))
+```
+
+*p val is basically zero, but this is prob not correlation, talk about why this might be?*
+
+## Multiple Regression - Backwards Stepwise
+
+We start with all 8 predictors (6 continuous, 2 categorical) and use backwards stepwise regression: at each step we remove the predictor with the largest Type III p-value from `Anova()`, until every predictor is significant at alpha = 0.05.
+
+```{r}
+# full model with all predictors
+mod_full <- lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Undernourish + Rural + PM2.5 +
+                 Region + Income, data = le)
+Anova(mod_full, type = 3)
+summary(mod_full)$r.squared
+```
+
+```{r}
+# backwards stepwise - remove the predictor with the largest p-value until all are < 0.05
+mod_2 <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Undernourish + Rural +
+                 Region + Income, data = le)
+Anova(mod_2, type = 3)
+
+mod_3 <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Rural +
+                 Region + Income, data = le)
+Anova(mod_3, type = 3)
+
+mod_final <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation +
+                 Region + Income, data = le)
+Anova(mod_final, type = 3)
+
+
+# final model
+summary(mod_final)
+```
+
+*discussion here:  predictors removed, what order, r^2 of  final model, interp of  remaining coefficients *
+
+Residual plots for the final model:
+
+```{r, fig.height = 5, fig.width = 10}
+# getting myResPlots() from class
+source("https://raw.githubusercontent.com/jreuning/sds230_files/refs/heads/main/regJDRS.txt")
+
+par(mfrow = c(1, 2))
+myResPlots(mod_final, "Final Model")
+par(mfrow = c(1, 1))
+```
+
+*Discussion, residuals are (roughly) normal, no heteroskedasticity in fits vs. residuals but some outliers past +/- 3?*
+
+```{r}
+# countries with studentized residuals beyond +/- 3
+out <- which(abs(rstudent(mod_final)) > 3)
+
+# row names line up with your original data frame
+le[names(out), c("Country", "LifeExp")]
+round(rstudent(mod_final)[out], 2)
+```
+
+*Discuss here: the 3 countreis with residuals less than 3 and why they are the way they are....eswatini and lesotho due to AIDs rates I believe, and then Nauru would be predicted to be high but diabetes epidemic.*
+
+
+
+## One-Way ANOVA - Life Expectancy by Region
+
+First we check whether the standard deviations are similar enough across regions (ratio of largest to smallest under 2).
+
+```{r}
+# keeps only complete cases of columsn we are using
+le_region <- le[complete.cases(le[ , c("LifeExp", "Region")]), ]
+
+# sd by region and ratio of largest to smallest
+(region_sds <- tapply(le_region$LifeExp, le_region$Region, sd))
+max(region_sds) / min(region_sds)
+
+# sample size by region
+table(le_region$Region)
+```
+
+```{r}
+# one-way ANOVA
+aov1 <- aov(LifeExp ~ Region, data = le)
+summary(aov1)
+```
+
+Multiple comparisons with Tukey's Honest Significant Difference:
+
+```{r}
+TukeyHSD(aov1)
+
+# plot of the Tukey intervals - fix margins so the labels fit
+par(mar = c(5, 15, 4, 1))
+plot(TukeyHSD(aov1), las = 1, cex.axis = .7)
+par(mar = c(5, 4, 4, 2))
+```
+
+Residual plots for the ANOVA:
+
+```{r, fig.height = 5, fig.width = 10}
+par(mfrow = c(1, 2))
+myResPlots(aov1, "ANOVA by Region")
+par(mfrow = c(1, 1))
+```
+
+Welch's (doesn't assume equal variances) and the Kruskal-Wallis test (non-parametric, doesn't assume normality).
+
+```{r}
+# Welch's ANOVA
+oneway.test(LifeExp ~ Region, data = le)
+
+# Kruskal-Wallis non-parametric ANOVA
+kruskal.test(LifeExp ~ Region, data = le)
+```
+
+*Discussion, does mean life expectancy differs between regions (yes) which pairs of regions are significantly different according to Tukey, Welch and Kruskal-Wallis agree with the regular ANOVA.*
