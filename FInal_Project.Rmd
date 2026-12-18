@@ -1,23 +1,26 @@
 ---
 title: "S&DS RMD"
-output: html_document
-date: "2026-12-08"
+author: "Brady Payne & Leo Craig"
+date: "2026-12-18"
+output:
+  pdf_document: default
+  html_document: default
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(echo = FALSE)
 
 # libraries
-# install.packages("WDI") if you don't have it yet
+#install.packages("WDI") #if you don't have it yet
 library(WDI)
 library(car)
 ```
 
 ## Data
 
-Our goal is to predict **life expectancy** for countries around the world. We start with the World Bank 2024 dataset from class, and then use the `WDI` package to pull a few more health and development variables from the World Bank API. We also get each country's region and income group from the World Bank's country information (this comes along with `WDI()` when we set `extra = TRUE`).
+Our goal is to predict **life expectancy** for countries around the world. This is a particularly interesting question because life expectancy is a crucial measure of a country's development, health systems, and the quality of life provided to citizens of that country. We start with the World Bank 2024 dataset from class, and then use the `WDI` package to pull a few more health and development variables from the World Bank API. We also get each country's region and income group from the World Bank's country information (this comes along with `WDI()` when we set `extra = TRUE`).
 
-Variables we keep:
+Variables we use:
 
 * `LifeExp` - life expectancy at birth, years (**response**)
 * `Fertility` - births per woman (WB 2024)
@@ -26,12 +29,9 @@ Variables we keep:
 * `HealthExp` - current health expenditure per capita, current US$ (WDI: `SH.XPD.CHEX.PC.CD`)
 * `Sanitation` - people using at least basic sanitation services, % of population (WDI: `SH.STA.BASS.ZS`)
 * `Undernourish` - prevalence of undernourishment, % of population (WDI: `SN.ITK.DEFC.ZS`)
-* `Region` - World Bank region (categorical, 6 levels; North America is combined with Europe & Central Asia because it only has 2-3 countries)
+* `Region` - World Bank region (categorical, 6 levels. North America is combined with Europe & Central Asia because it only has 2-3 countries)
 * `Income` - World Bank income group (categorical, 4 levels: Low, Lower middle, Upper middle, High)
 
-We leave out `InfMort` on purpose. Infant deaths are part of how life expectancy is calculated, so using it as a predictor would basically be predicting life expectancy with itself.
-
-We also leave out `GNI`. The World Bank's income groups are defined using GNI per capita, so `GNI` and `Income` would carry almost the same information; we keep `Income` as our second categorical variable, and `HealthExp` already captures how much money a country spends. We drop `Measles` because most countries are bunched near 90-99% coverage, so it doesn't vary much and overlaps with health spending.
 
 ### 1. Get the World Bank 2024 data
 
@@ -167,7 +167,7 @@ table(le$Region, useNA = "ifany")
 # shortening the region names so they fit on plots
 le$Region <- gsub(" & ", "/", le$Region)
 le$Region <- gsub("Latin America", "Lat Am", le$Region)
-le$Region <- gsub("Middle East/North Africa", "MidEast/N Africa", le$Region)
+le$Region <- gsub("Middle East, North Africa, Afghanistan/Pakistan", "MidEast/N Africa", le$Region)
 le$Region <- gsub("Europe/Central Asia", "Europe/C Asia", le$Region)
 
 # North America is only the US, Canada, and Bermuda, which is too few for a group,
@@ -237,6 +237,7 @@ table(le$Region, le$Income)
 write.csv(le, "life_exp_clean.csv", row.names = FALSE)
 ```
 
+During the data cleaning process, we began with the same general procedure that we always use - pulling the data from the wb dataset and the WDI dataset online, selecting the variables, and keeping the 9 variables that we mentioned at the top. Next, we removed non-countries (regions, income groups, etc.) to ensure that each row corresponded to only one country. Then, we collapsed each row to one country, using the year with the latest available data for that country. As certain countries' spellings have differed over time, either due to name changes or translation changes, we made sure to standardize all country names. Then, we undertook conventional data cleaning procedures, like shortening variable names, removing missing values, and taking a log transformation of HealthExp, which is right-skewed. The final dataset, after the data cleaning procedure, included 217 rows (countries) and 11 columns.
 
 ## Descriptive Plots
 
@@ -426,9 +427,12 @@ mean(abs(corvals) >= abs(actualcor))
 
 We start with all 8 predictors (6 continuous, 2 categorical) and use backwards stepwise regression: at each step we remove the predictor with the largest Type III p-value from `Anova()`, until every predictor is significant at alpha = 0.05.
 
+For the multiple regression, we remove Undernourish, as it is the variable that the most countries are missing in the dataset. 49 countries are missing it.
+
 ```{r}
 # full model with all predictors
-mod_full <- lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Undernourish + Rural + PM2.5 +
+
+mod_full <- lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Rural + PM2.5 +
                  Region + Income, data = le)
 Anova(mod_full, type = 3)
 summary(mod_full)$r.squared
@@ -436,13 +440,9 @@ summary(mod_full)$r.squared
 
 ```{r}
 # backwards stepwise - remove the predictor with the largest p-value until all are < 0.05
-mod_2 <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Undernourish + Rural +
+mod_2 <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Rural +
                  Region + Income, data = le)
 Anova(mod_2, type = 3)
-
-mod_3 <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Rural +
-                 Region + Income, data = le)
-Anova(mod_3, type = 3)
 
 mod_final <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation +
                  Region + Income, data = le)
