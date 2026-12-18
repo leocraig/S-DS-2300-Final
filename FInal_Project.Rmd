@@ -1,5 +1,5 @@
 ---
-title: "S&DS RMD"
+title: "Predicting Life Expectancy for Countries"
 author: "Brady Payne & Leo Craig"
 date: "2026-12-18"
 output:
@@ -380,7 +380,7 @@ abline(v = test1$conf.int, lwd = 3, col = "green", lty = 2)
 legend("topright", c("Original CI", "Boot CI"), lwd = 3, col = c("green", "red"), lty = c(2, 1))
 ```
 
-*Discussion here? is the difference significant,  how close are the bootstrap and t-test intervals*
+*The original CI and the bootstrapped CI both do not include 0, suggesting that there is a statistically significant difference in mean life expectancy between rural and urban areas. The bootstrapped and the original t-test intervals are very close. The original t-test 95% confidence interval is -10.84 to -6.63, and the bootstrapped 95% confidence interval is -10.81 to -6.66. The bootstrap and t-test confidence intervals are very close, showing the validity of the bootstrap.*
 
 ### Correlation: life expectancy and health spending
 
@@ -389,7 +389,7 @@ legend("topright", c("Original CI", "Boot CI"), lwd = 3, col = c("green", "red")
 cor.test(le$LifeExp, le$logHealthExp)
 ```
 
-*Discuss: strength and direction of the correlation and whether it is significant.*
+*The correlation test produces a p-value of less than 2.2e-16, suggesting that the null hypothesis is rejected and that the true correlation between life expectancy and the log of health expenditures is not equal to 0. The 95% confidence interval for the correlation between the two is 0.794 to 0.884, and the sample estimate for correlation is 0.844.*
 
 ## Permutation Test - Air Pollution and Life Expectancy
 
@@ -421,18 +421,18 @@ abline(v = actualcor, col = "blue", lwd = 3)
 mean(abs(corvals) >= abs(actualcor))
 ```
 
-*p val is basically zero, but this is prob not correlation, talk about why this might be?*
+*The null hypothesis for the permutation test states that if PM 2.5 pollution and life expectancy are unrelated, if life expectancy values are shuffled between countries, the correlation wouldn't change. The actual correlation (r) is -0.47, but every single one of the shuffled correlations was far from -0.47. The shuffled correlations generally stayed between -0.3 and 0.3. The p-value of 0 suggests that we reject the null hypothesis, and show that there is a clear correlation between pollution and life expectancy. The correlation r suggests that a one unit increase in pollution corresponds to a -0.47 unit decrease in life expectancy. Another factor to consider is that causation is not implied by this relationship - many developing countries tend to have more PM 2.5 pollution, but are also poorer and have weaker health systems, which could also cause the decrease in life expectancy.*
+
 
 ## Multiple Regression - Backwards Stepwise
 
 We start with all 8 predictors (6 continuous, 2 categorical) and use backwards stepwise regression: at each step we remove the predictor with the largest Type III p-value from `Anova()`, until every predictor is significant at alpha = 0.05.
 
-For the multiple regression, we remove Undernourish, as it is the variable that the most countries are missing in the dataset. 49 countries are missing it.
 
 ```{r}
 # full model with all predictors
 
-mod_full <- lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Rural + PM2.5 +
+mod_full <- lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Undernourish + Rural + PM2.5 +
                  Region + Income, data = le)
 Anova(mod_full, type = 3)
 summary(mod_full)$r.squared
@@ -440,12 +440,18 @@ summary(mod_full)$r.squared
 
 ```{r}
 # backwards stepwise - remove the predictor with the largest p-value until all are < 0.05
-mod_2 <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Rural +
+mod_2 <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Undernourish + Rural +
                  Region + Income, data = le)
 Anova(mod_2, type = 3)
+summary(mod_2)$r.squared
+
+mod_3 <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Rural +
+                 Region + Income, data = le)
+Anova(mod_3, type = 3)
+summary(mod_3)$r.squared
 
 mod_final <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation +
-                 Region + Income, data = le)
+               Rural + Region + Income, data = le)
 Anova(mod_final, type = 3)
 
 
@@ -453,7 +459,7 @@ Anova(mod_final, type = 3)
 summary(mod_final)
 ```
 
-*discussion here:  predictors removed, what order, r^2 of  final model, interp of  remaining coefficients *
+*The backwards stepwise regression began with all predictors included. The full model had an R^2 of 0.86, yet the Anova showed that two predictors had a p-value of greater than 0.05 - Undernourish, and PM2.5. PM2.5 was removed first, and in model 2, which also had an R^2 of 0.86, the Anova showed that Undernourish still had a p-value of 0.25, higher than the 0.05 cutoff. The final model had an R^2 of 0.86 as well, though slightly lower in (0.8598 vs. 0.861 for mod_2), and all of the predictors had a p-value of less than the significance level of 0.05. Rural had a p-value of 0.036, slightly less than 0.05. The backwards stepwise regression resulted in a model with 6 predictors - logHealthExp, Fertility, Sanitation, Rural, Region, and Income.*
 
 Residual plots for the final model:
 
@@ -477,8 +483,7 @@ le[names(out), c("Country", "LifeExp")]
 round(rstudent(mod_final)[out], 2)
 ```
 
-*Discuss here: the 3 countreis with residuals less than 3 and why they are the way they are....eswatini and lesotho due to AIDs rates I believe, and then Nauru would be predicted to be high but diabetes epidemic.*
-
+*The 3 countries with residuals with an absolute value of greater than 3 are Eswatini, Lesotho, and Nauru. These are the only three countries that are classified as very unusual with respect to their residuals, and are thus classified as outliers of the regression. Eswatini and Lesotho are both small countries in Southern Africa that are partially or wholly surrounded by South Africa, and have the two highest HIV/AIDS prevalence rates in the world (28.3% of adults in Eswatini have HIV/AIDS, and 26.2% of adults in Lesotho have HIV/AIDS) (source is the CIA World Factbook). We hypothesize that the significant residuals in the negative direction of Lesotho and Eswatini (-3.15 for Eswatini and -3.32 for Lesotho) are related to their high HIV/AIDS prevalence rates. Nauru has the highest residual, of -3.61. Nauru is a small Pacific island nation in Polynesia that has one of the highest child mortality rates in the Pacific, at 2.9%. Also, Nauru has the highest obesity rate in the world, the highest rate of type 2 diabetes, and the highest tobacco smoking rate in the world. All of those factors likely correspond to Nauru's large residual.*
 
 
 ## One-Way ANOVA - Life Expectancy by Region
@@ -532,4 +537,6 @@ oneway.test(LifeExp ~ Region, data = le)
 kruskal.test(LifeExp ~ Region, data = le)
 ```
 
-*Discussion, does mean life expectancy differs between regions (yes) which pairs of regions are significantly different according to Tukey, Welch and Kruskal-Wallis agree with the regular ANOVA.*
+*The one-way ANOVA was able to be conducted because the ratio of the  largest to smallest standard deviation of life expectancy by region was 1.54, less than the cutoff of 2 typically used. The residual plots for the ANOVA also looked normal, as little heteroskedascity appeared, and the studentized residuals are normally distributed. The one-way ANOVA produced a p-value for <2e-16, suggesting that mean life expectancy differs by region. The Tukey HSD produced plots showing that Sub-Saharan Africa life expectancy is significantly lower than every other region, by an estimated mean of 10-15 years. Europe/Central Asia/North America is estimated to be 4 years higher than East Asia/Pacific. Additionally, Latin America/Caribbean is significantly lower than Europe/Central Asia/North America by an estimated 5 years. The Welch's ANOVA and Kruskal-Wallis test agree with the regular ANOVA, showing that mean life expectancy differs by region. Both have p values significantly less than 0.05.* 
+
+Discussion, does mean life expectancy differs between regions (yes) which pairs of regions are significantly different according to Tukey, Welch and Kruskal-Wallis agree with the regular ANOVA.*
