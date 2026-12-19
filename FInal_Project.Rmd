@@ -1,7 +1,7 @@
 ---
 title: "Predicting Life Expectancy for Countries"
 author: "Brady Payne & Leo Craig"
-date: "2026-12-18"
+date: "2026-12-19"
 output:
   pdf_document: default
   html_document: default
@@ -19,7 +19,7 @@ library(car)
 
 ## Introduction
 
-Life expectancy at birth is one of the most commonly used summaries of a country's overall well-being, and policymakers use it to judge how well a population is doing and where resources are needed [(USNews, 2024)](https://www.usnews.com/news/health-news/articles/2024-03-27/explainer-what-is-life-expectancy-and-why-does-it-matter). How long people live depends not only on medical care, but also on the conditions they live in, such as income, food, housing, and their environment [(World Health Organization)](https://www.who.int/news-room/fact-sheets/detail/social-determinants-of-health). As a result, life expectancy varies enormously around the world: in our data it ranges from 53 to 85 years, a gap of more than 30 years depending on where a person is born. Our goal is to understand which country-level factors best explain that gap and to build a model that predicts a country's life expectancy from them.
+Life expectancy at birth is one of the most commonly used summaries of a country's overall well-being, and policymakers use it to judge how well a population is doing and where resources are needed [(USNews, 2024)](https://www.usnews.com/news/health-news/articles/2024-03-27/explainer-what-is-life-expectancy-and-why-does-it-matter). How long people live depends not only on medical care, but also on the conditions they live in, such as income, food, housing, and their environment [(World Health Organization)](https://www.who.int/news-room/fact-sheets/detail/social-determinants-of-health). As a result, life expectancy varies enormously around the world: in our data it ranges from 53 to 85 years, a gap of more than 30 years, depending on where a person is born. Our goal is to understand how country-level factors explain that gap and to build a model that predicts a country's life expectancy from them.
 
 ## Data: List of Variables
 
@@ -27,20 +27,21 @@ We start with a few selected variables from the World Bank 2024 dataset from cla
 
 The variables that were used are as follows:
 
-* `LifeExp` - life expectancy at birth, years (**response variable**) (WB 2024)
-* `Fertility` - births per woman (WB 2024)
-* `Rural` - rural population, % of total (WB 2024)
-* `PM2.5` - mean annual exposure to PM2.5 air pollution, micrograms per cubic meter (WB 2024)
-* `HealthExp` - current health expenditure per capita, current US$ (WDI: `SH.XPD.CHEX.PC.CD`)
-* `Sanitation` - people using at least basic sanitation services, % of population (WDI: `SH.STA.BASS.ZS`)
-* `Undernourish` - prevalence of undernourishment, % of population (WDI: `SN.ITK.DEFC.ZS`)
-* `Region` - World Bank region (categorical, 6 levels. North America is combined with Europe & Central Asia because it only has 2-3 countries)
-* `Income` - World Bank income group (categorical, 4 levels: Low, Lower middle, Upper middle, High)
+* `Country` - Country name
+* `LifeExp` - life expectancy at birth, years (**response variable**)
+* `Fertility` - births per woman
+* `Rural` - rural population, % of total
+* `PM2.5` - mean annual exposure to PM2.5 air pollution, micrograms per cubic meter
+* `HealthExp` - current health expenditure per capita, US$
+* `Sanitation` - people using at least basic sanitation services, % of population
+* `Undernourish` - prevalence of undernourishment, % of population
+* `Region` - World Bank region; categorical, 6 levels after cleaning
+* `Income` - World Bank income group; categorical, 4 levels: Low, Lower middle, Upper middle, High
 
 
 ## Data: Cleaning
 
-From the 2024 WB dataset, we kept the variables life expectancy, fertility, rural population and PM2. 5  and removed the rest. From the `WDI` package, we pulled data from 2017-2023 for the following variables: health care expenditure per capita, percentage people using basic sanitation facilities, percentage of population undernourished, country region, income group. The WDI dataset includes aggregate rows such as "Sub-Saharan Africa" and "World", so we removed every row whose region was "Aggregates" or missing. Because not every country reports every variable each year, we collapsed the data to one row per country using the most recent non-missing value of each variable. We then made consistent discrepancies in the country names between the two dataframes (such as "Naoero" vs "Nauru" and "Somalia, Fed. Rep. " vs "Somalia") and merged the two datasets by country. Next, we cleaned the categorical variables. We shortened the income and region labels so they fit on plots, coded "Not classified" income as NA, ordered income (a factor) from Low to High, and merged North America (which is only the US, Canada, and Bermuda) into Europe/Central Asia because it had too few countries to stand alone. Rows with NA were not removed so as to maximize the number of datapoints in analyses of variables where that row has data. The World Bank data had no issues of impossible numeric values that needed to be excluded.
+From the 2024 WB dataset, we kept the variables life expectancy, fertility, rural population and PM2.5  and removed the rest. From the `WDI` package, we pulled data from 2017-2023 for the following variables: health care expenditure per capita, percentage people using basic sanitation facilities, percentage of population undernourished, country region, income group. The WDI dataset includes aggregate rows such as "Sub-Saharan Africa" and "World", so we removed every row whose region was "Aggregates" or missing. Because not every country reports every variable each year, we collapsed the data to one row per country using the most recent non-missing value of each variable. We then fixed discrepancies in the country names between the two dataframes (such as "Naoero" vs "Nauru" and "Somalia, Fed. Rep. " vs "Somalia") and merged the two datasets by country. Next, we cleaned the categorical variables. We shortened the income and region labels so they fit on plots, coded "Not classified" income as NA, ordered income (a factor) from Low to High, and merged North America (which is only the US, Canada, and Bermuda) into Europe/Central Asia because it had too few countries to stand alone. Rows with NA were not removed so as to maximize the number of datapoints in analyses of variables where that row has data. The World Bank data had no issues of impossible numeric values that needed to be excluded.
 
 
 ```{r, echo = FALSE}
@@ -228,14 +229,14 @@ knitr::kable(head(le[ , c("Country", "LifeExp", "Fertility", "Rural", "PM2.5",
              digits = 1, row.names = FALSE,
              col.names = c("Country", "Life Exp", "Fert.", "Rural %", "PM2.5",
                            "Health $", "Sanit. %", "Undernr. %", "Region", "Income"),
-             caption = "First 6 rows of the cleaned dataset (rounded 1 decimal place)")
+             caption = "First 6 rows of the cleaned dataset (to 1 decimal place)")
 
 ```
 
-Dimensions of the cleaned data are below; we have 217 rows of countries and 9 total variables, as well as country name, which makes ten columns.
+We have 217 total rows of countries and 9 total variables, as well as country name, for ten total columns.
 ```{r, echo = FALSE}
 # dim of LE
-dim(le)
+#dim(le)
 
 ```
 
@@ -271,7 +272,7 @@ bp <- barplot(na_counts, col = "tomato", las = 2, ylim = c(0, max(na_counts) * 1
 text(bp, na_counts, labels = na_counts, pos = 3)
 par(mar = c(5, 4, 4, 2))
 ```
-First we show number of missing values (NA entries) for each variable. Only 8 out of 217 total are missing life expectancy (3.6%), our response variable. The variable with the most missing values, `Undernourish`, has 49 out of 217 missing (22.5%). The countries missing life expectancy are all small, and a few are territories ("American Samoa", "Andorra", "Cayman Islands", "Curacao", "Monaco", "Northern Mariana Islands", "Palau", "San Marino").
+Only 8 out of 217 total values are missing for life expectancy, the response variable (3.6%). The variable with the most missing values, `Undernourish`, has 49 out of 217 missing (22.5%). All countries missing life expectancy are small, and four are territories. These countries are: "American Samoa", "Andorra", "Cayman Islands", "Curacao", "Monaco", "Northern Mariana Islands", "Palau", "San Marino".
 
 
 
@@ -303,7 +304,7 @@ region_cols <- c("darkorange", "royalblue", "forestgreen", "purple", "brown", "r
 le$RegionCol <- region_cols[as.numeric(le$Region)]
 ```
 
-### Figure 1: Distribution of life expectancy and health expenditure
+### Figure 2: Distribution of life expectancy and health expenditure
 
 ```{r}
 # looking at the skew
@@ -327,8 +328,12 @@ hist(le$LifeExp, col = "lightblue", breaks = 15, main = "Life Expectancy",
      xlab = "Life Expectancy (years)")
 
 # normal quantile plot of life expectancy
+
+par(cex.main = 1)
 qqPlot(le$LifeExp, pch = 19, col = "red", col.lines = "blue", id = FALSE,
        main = "Normal Quantile Plot of Life Expectancy", ylab = "Life Expectancy (years)")
+par(cex.main = 1.2)   # back to the default
+
 
 # raw health expenditure vs. log health expenditure
 hist(le$HealthExp, col = "lightblue", breaks = 15, main = "Health Expenditure per capita",
@@ -338,11 +343,11 @@ hist(le$logHealthExp, col = "lightgreen", breaks = 15, main = "Log Health Expend
 
 par(mfrow = c(1, 1))
 ```
-The top two graphs look at the distribution of our response variable, life expectancy. It ranges from just below 53 to 85. The data has a relatively normal distribution, though it is slightly left skewed. This skew is seen on both the normal quantile plot and the histogram. The bottom plots demonstrate that a natural log transformation might be useful to spread out health expenditure data as it is very right skewed.
+The top two graphs look at the distribution of our response variable, life expectancy. It ranges from just below 53 to 85. The data has a relatively normal distribution, though it is slightly left skewed. The bottom plots demonstrate that a natural log transformation might be useful to spread out health expenditure data as it is very right skewed.
 
-### Figure 2: Life Expectancy vs. Log Health Expenditure, with fertility and region
+\newpage
 
-Same plot as Figure 2, but the size of each point shows the fertility rate.
+### Figure 3: Life Expectancy vs. Log Health Expenditure, with fertility and region
 
 ```{r}
 # scaling point size by fertility (births per woman)
@@ -355,9 +360,9 @@ legend("bottomright", levels(le$Region), pt.bg = region_cols, pch = 21, cex = .8
 legend("topleft", c("2 births", "4 births", "6 births"), pch = 21, pt.cex = c(2, 4, 6) / 1.5,
        bty = "n", y.intersp = 1.8, x.intersp = 1.8)
 ```
-There appears to be a strong linear correlation between life expectancy and ln health expenditure. Furthermore, when the countries are color-coded by location, there are separations between the grouops. Sub-Saharan Africa is generally in the low life expectancy and log low health expenditure region, while Europe/Central Asia/North America is in the region high on both axes. Fertility rate shows a further pattern: countries lower in ln health expenditure and life expectancy appear to have a higher birthrate. The countries with the lowest birthrates are generally towards the higher end on both axes.
+There appears to be a strong linear correlation between life expectancy and ln health expenditure. Sub-Saharan Africa is generally in the low life expectancy and log low health expenditure region, while Europe/Central Asia/North America is in the region high on both axes. Birthrate appears to be negatively correlated with life expectancy and log health expenditure.
 
-### Figure 3: Life expectancy by region and income group
+### Figure 4: Life expectancy by region and income group
 
 ```{r, fig.height = 5, fig.width = 10}
 par(mfrow = c(1, 2), mar = c(9, 4, 4, 1))
@@ -376,10 +381,10 @@ points(mean_income, col = "red", pch = 19)
 
 par(mfrow = c(1, 1), mar = c(5, 4, 4, 2))
 ```
-Red dots indicate means of groups. The graph on the right makes more clear a trend that was slightly visible in the two scatter plots above: Sub-Saharan Africa seems to have a lower life expectancy than other countries. Europe/C Asia/N Am has a slightly higher mean and median than the rest, but other than Sub-Saharan Africa, the rest of the regions are comparable. In the plot on the right, life expectancy seems to clearly rise as income does.
+Red dots indicate means of groups. The graph on the left makes more clear a trend slightly visible in the scatter plot above: Sub-Saharan Africa seems to have a lower life expectancy than other countries. Europe/C Asia/N Am has a slightly higher mean and median than the rest, but other than Sub-Saharan Africa, the rest of the regions are comparable. In the plot on the right, life expectancy seems to rise as income group does.
 
 
-### Figure 4: Life expectancy vs. living-condition variables
+### Figure 5: Life expectancy vs. living-condition variables
 
 ```{r, fig.height = 3.5, fig.width = 10}
 # 4 plots in a row, with a strip underneath for the legend
@@ -410,21 +415,21 @@ legend("center", levels(le$Region), col = region_cols, pch = 19, ncol = 6, bty =
 layout(1)
 par(mar = c(5, 4, 4, 2), oma = c(0, 0, 0, 0))
 ```
-Life expectancy vs. basic sanitation percentage, undernourished percentage, rural population percentage, and PM2.5. All of the fitted regerssion lines seem to match our initial hypothesis that sanitaiton percentage would be positively correlated with life expectancy, and undernourished percentage, rural percentage, and PM2.5 exposure would all be negatively correlated with it. Sanitation and Undernourishment both have large groups of countries clustered around a percentage, at 100% and 0% respectively. This makes sense as in wealthier countries, most people have access to sanitation and severe undernourishment is very low.
+All of the fitted regression lines seem to match our initial hypothesis that sanitation percentage would be positively correlated with life expectancy, and undernourished percentage, rural percentage, and PM2.5 exposure would all be negatively correlated with it. Sanitation and Undernourishment have large groups of countries clustered around at 100% and 0% respectively. This makes sense as many wealthier countries, most people have access to sanitation and severe undernourishment is very low.
 
-### Figure 5: Correlations between continuous variables
+<!-- ### Figure 5: Correlations between continuous variables -->
 
-```{r, echo = FALSE, message = FALSE, warning = FALSE}
-# just the continuous variables (response first)
-le_cont <- le[ , c("LifeExp", "logHealthExp", "Fertility", "Sanitation", "Undernourish",
-                   "Rural", "PM2.5")]
+<!-- ```{r, echo = FALSE, message = FALSE, warning = FALSE} -->
+<!-- # just the continuous variables (response first) -->
+<!-- le_cont <- le[ , c("LifeExp", "logHealthExp", "Fertility", "Sanitation", "Undernourish", -->
+<!--                    "Rural", "PM2.5")] -->
 
-library(PerformanceAnalytics)
+<!-- library(PerformanceAnalytics) -->
 
-# getting matrix plot of continuous variables
-chart.Correlation(le_cont)
-```
-All correlations between continuous variables are significant. There are lots of linear trends between the variables that will be explanatory variables in our model, including logHealth Exp vs. Rural, Fertility vs. PM2.5, and Fertility vs. Undernourish. This may later cause problems of multicollinearity.
+<!-- # getting matrix plot of continuous variables -->
+<!-- chart.Correlation(le_cont) -->
+<!-- ``` -->
+<!-- All correlations between continuous variables are significant. There are lots of linear trends between the variables that will be explanatory variables in our model. This may later cause problems of multicollinearity. -->
 
 
 ## Basic Tests
@@ -436,7 +441,7 @@ All correlations between continuous variables are significant. There are lots of
 cor.test(le$LifeExp, le$logHealthExp)
 ```
 
-*The correlation test produces a p-value of less than 2.2e-16, suggesting that the null hypothesis is rejected and that the true correlation between life expectancy and the log of health expenditures is not equal to 0. The 95% confidence interval for the correlation between the two is 0.794 to 0.884, and the sample estimate for correlation is 0.844. This confirms what our scatter plots predicted.*
+*The correlation test produces a p-value of less than 2.2e-16, so we reject the null hypothesis that the correlation is zero. The 95% confidence interval for the correlation between the two is 0.763 to 0.860, and the estimate for correlation is 0.817, a positive correlation. This confirms what our scatter plots predicted.*
 
 ### t-test and bootstrap CI: rural vs. urban countries
 
@@ -445,13 +450,13 @@ Do countries where most people live in rural areas have lower life expectancy th
 ```{r}
 # making a rural majority group
 le$RuralGrp <- ifelse(le$Rural > 50, "Rural", "Urban")
-table(le$RuralGrp)
+#table(le$RuralGrp)
 
 # t-test
 (test1 <- t.test(LifeExp ~ RuralGrp, data = le))
 ```
 
-Bootstrap confidence interval for the difference in means (Rural - Urban), compared with the t-test interval.
+Bootstrap confidence interval for the difference in means (Rural - Urban):
 
 ```{r}
 set.seed(230)
@@ -484,20 +489,21 @@ legend("topright", c("Original CI", "Boot CI"), col = c("green", "red"),
 
 ```
 
-*The original CI and the bootstrapped CI both do not include 0, suggesting that there is a statistically significant difference in mean life expectancy between rural and urban areas. The bootstrapped and the original t-test intervals are very close. The original t-test 95% confidence interval is -10.84 to -6.63, and the bootstrapped 95% confidence interval is -10.81 to -6.66. The bootstrap and t-test confidence intervals are very close, further improving confidence in the result.*
+*The original CI and the bootstrapped CI both do not include 0, suggesting that there is a statistically significant difference in mean life expectancy between rural and urban countries. The original t-test 95% confidence interval is -9.36 to -5.17, and the bootstrapped 95% confidence interval is -9.32 to -5.21. These confidence intervals are very close, further improving confidence in the result.*
 
 
 ## Permutation Test - Air Pollution and Life Expectancy
 
-Is air pollution (PM2.5) related to life expectancy? We use a permutation test on the correlation: if there is no relationship, shuffling life expectancy across countries shouldn't change the correlation much.
+Is air pollution (PM2.5) related to life expectancy? We use a permutation test on the correlation to find a p-value.
 
-Actual correlation:
 ```{r}
+#Actual correlation:
+
 # keeps only complete cases of columsn we are using
 le_pm <- le[complete.cases(le[ , c("LifeExp", "PM2.5")]), ]
 
 # actual correlation
-(actualcor <- cor(le_pm$LifeExp, le_pm$PM2.5))
+actualcor <- cor(le_pm$LifeExp, le_pm$PM2.5)
 ```
 
 
@@ -517,12 +523,16 @@ hist(corvals, col = "yellow", breaks = 40, xlim = range(c(corvals, actualcor)),
      main = "Permuted Correlations, Life Expectancy vs. PM2.5",
      xlab = "Correlation")
 abline(v = actualcor, col = "blue", lwd = 3)
+# vertical label centered up-down, just right of the line
+text(x = actualcor + 0.02, y = mean(par("usr")[3:4]),
+     labels = paste("Actual Correlation =", round(actualcor, 2)),
+     srt = 90, col = "blue", adj = 0.5, cex = .8)
 
 # two-sided p-value
-mean(abs(corvals) >= abs(actualcor))
+#mean(abs(corvals) >= abs(actualcor))
 ```
 
-*The null hypothesis for the permutation test states that if PM 2.5 pollution and life expectancy are unrelated, if life expectancy values are shuffled between countries, the correlation wouldn't change. The actual correlation (r) is -0.47, but every single one of the shuffled correlations was far from -0.47. The shuffled correlations generally stayed between -0.3 and 0.3. The p-value of 0 suggests that we reject the null hypothesis, and show that there is a clear correlation between pollution and life expectancy. The correlation r suggests that a one unit increase in pollution corresponds to a -0.47 unit decrease in life expectancy. Another factor to consider is that causation is not implied by this relationship - many developing countries tend to have more PM 2.5 pollution, but are also poorer and have weaker health systems, which could also cause the decrease in life expectancy.*
+*The null hypothesis is that PM2.5 pollution and life expectancy are unrelated (correlation = 0). If that is true, shuffling life expectancy between countries shouldn't matter, so the 10,000 shuffled correlations show the range we'd expect by chance. The actual correlation (r) is -0.47, and every single one of the shuffled correlations is greater than it. The shuffled correlations generally stayed between -0.3 and 0.3. The p-value of 0 suggests that we reject the null hypothesis, and that there is a non-zero correlation between pollution and life expectancy. Another factor to consider is that causation is not implied by this relationship - many developing countries tend to have more PM 2.5 pollution, but are also poorer and have weaker health systems, which could also cause the decrease in life expectancy.*
 
 
 ## Multiple Regression - Backwards Stepwise
@@ -536,7 +546,7 @@ We start with all 8 predictors (6 continuous, 2 categorical) and use backwards s
 #mod_full <- lm(LifeExp ~ logHealthExp + Fertility + Sanitation + Undernourish + Rural + PM2.5 +
 #                 Region + Income, data = le)
 #Anova(mod_full, type = 3)
-#summary(mod_full)$r.squared
+#summary(mod_full)
 ```
 
 ```{r, echo = FALSE}
@@ -552,7 +562,7 @@ We start with all 8 predictors (6 continuous, 2 categorical) and use backwards s
 #summary(mod_3)$r.squared
 
 mod_final <-lm(LifeExp ~ logHealthExp + Fertility + Sanitation +
-               Rural + Region + Income, data = le)
+               Region + Income, data = le)
 #Anova(mod_final, type = 3)
 
 
@@ -561,7 +571,7 @@ summary(mod_final)
 Anova(mod_final, type = 3)
 ```
 
-*The backwards stepwise regression began with all predictors included. The full model had an R^2 of 0.86, yet the Anova showed that two predictors had a p-value of greater than 0.05 - Undernourish, and PM2.5. PM2.5 was removed first, and in model 2, which also had an R^2 of 0.86, the Anova showed that Undernourish still had a p-value of 0.25, higher than the 0.05 cutoff. The final model had an R^2 of 0.86 as well, though slightly lower in (0.8598 vs. 0.861 for mod_2), and all of the predictors had a p-value of less than the significance level of 0.05. Rural had a p-value of 0.036, slightly less than 0.05. The backwards stepwise regression resulted in a model with 6 predictors - logHealthExp, Fertility, Sanitation, Rural, Region, and Income.*
+*The backwards stepwise regression began with all predictors included with an R^2 of 0.86. `PM2.5` was removed first, followed by `Undernourish` and `Rural`. The final model had an R^2 of 0.824 (though with 31 countries removed due to missing values rather than 54 in the full model due), and all of the predictors had a p-value of less than the significance level of 0.05. This model has 5 predictors: `logHealthExp`, `Fertility`, `Sanitation`, `Region`, and `Income`. Holding the others constant, each extra birth per woman correlates with about 1.5 fewer years life expectancy, each extra % of sanitation adds about 0.08 years, and Sub-Saharan Africa is about 3.1 years lower than East Asia/Pacific. Income's levels do not rise in years added in order, contrary to what one might assume from the box plot, perhaps due to multicollinearity with health spending.*
 
 Residual plots for the final model:
 
@@ -583,25 +593,25 @@ le[names(out), c("Country", "LifeExp")]
 round(rstudent(mod_final)[out], 2)
 ```
 
-*The 3 countries with residuals with an absolute value of greater than 3 are Eswatini, Lesotho, and Nauru. These are the only three countries that are classified as very unusual with respect to their residuals, and are thus classified as outliers of the regression. Eswatini and Lesotho are both small countries in Southern Africa that are partially or wholly surrounded by South Africa, and have the two highest HIV/AIDS prevalence rates in the world (28.3% of adults in Eswatini have HIV/AIDS, and 26.2% of adults in Lesotho have HIV/AIDS) (source is the CIA World Factbook). We hypothesize that the significant residuals in the negative direction of Lesotho and Eswatini (-3.15 for Eswatini and -3.32 for Lesotho) are related to their high HIV/AIDS prevalence rates. Nauru has the highest residual, of -3.61. Nauru is a small Pacific island nation in Polynesia that has one of the highest child mortality rates in the Pacific, at 2.9%. Also, Nauru has the highest obesity rate in the world, the highest rate of type 2 diabetes, and the highest tobacco smoking rate in the world. All of those factors likely correspond to Nauru's large residual.*
+*The 3 countries with residuals with an absolute value of greater than 3 are Eswatini, Lesotho, and Nauru. These are the only three countries that are classified as very unusual with respect to their residuals, and are thus classified as outliers of the regression. Eswatini and Lesotho are both small countries in Southern Africa that are partially or wholly surrounded by South Africa, and have the two highest HIV/AIDS prevalence rates in the world (in 2024, 23.4% of adults in Eswatini and 17.1% of adults in Lesotho had HIV/AIDS) [(UNAIDS estimates)](https://geofactbook.com/fact/hivaids-adult-prevalence-rate/2024). We hypothesize that the significant residuals in the negative direction of Lesotho and Eswatini (-3.15 for Eswatini and -3.32 for Lesotho) are related to their high HIV/AIDS prevalence rates. Nauru has the largest negative residual, of -3.61. Nauru has one of the highest child mortality rates in the Pacific, at 2.9%. Nauru also has the highest obesity rate in the world (71.7% for ages 27-40), the highest rate of type 2 diabetes, and a high smoking rate [(Wikipedia)](https://en.wikipedia.org/wiki/Obesity_in_Nauru). All of those factors likely correspond to Nauru's negative residual.*
 
 
 ## One-Way ANOVA - Life Expectancy by Region
 
-First we check whether the standard deviations are similar enough across regions (ratio of largest to smallest under 2).
+First we check whether the standard deviations of life expectancy are similar enough across regions (ratio of largest to smallest under 2). Ratio of max to min is:
 
 ```{r}
 # keeps only complete cases of columsn we are using
 le_region <- le[complete.cases(le[ , c("LifeExp", "Region")]), ]
 
 # sd by region and ratio of largest to smallest
-(region_sds <- tapply(le_region$LifeExp, le_region$Region, sd))
+region_sds <- tapply(le_region$LifeExp, le_region$Region, sd)
 max(region_sds) / min(region_sds)
 
 # sample size by region
-table(le_region$Region)
+#table(le_region$Region)
 ```
-
+Run one-way ANOVA:
 ```{r}
 # one-way ANOVA
 aov1 <- aov(LifeExp ~ Region, data = le)
@@ -626,27 +636,20 @@ par(mfrow = c(1, 3))
 myResPlots(aov1, "ANOVA by Region")
 par(mfrow = c(1, 1))
 ```
-Although the ratio of SD's is less than two, let's run a barrett's test to check for equal variance (given residuals are normal, we do not need levene's test).
+
+The SD ratio of 1.61 is under 2, but Bartlett's test (p = 0.04) suggests unequal variances, so we also ran Welch's ANOVA, which agrees with the ANOVA above.
 ```{r}
 bartlett.test(le_region$LifeExp, le_region$Region)
-```
-Given that P < 0.05, we reject the null hypothesis and say that variances are not equal, and thus run a Welch's ANOVA. 
-```{r}
+
 # Welch's ANOVA
-oneway.test(LifeExp ~ Region, data = le)
+(welch <- oneway.test(LifeExp ~ Region, data = le))
 ```
+*The one-way ANOVA was able to be conducted because the ratio of the  largest to smallest standard deviation of life expectancy by region was 1.61, less than the cutoff of 2 typically used. The residual plots for the ANOVA also looked normal, as little heteroskedascity appeared, and the studentized residuals are normally distributed. The one-way ANOVA produced a p-value for <2e-16, suggesting that mean life expectancy differs by region. The Tukey HSD produced plots showing that Sub-Saharan Africa life expectancy is significantly lower than every other region, by an estimated mean of 10-15 years. Europe/Central Asia/North America is estimated to be 4 years higher than East Asia/Pacific. Additionally, Latin America/Caribbean is significantly lower than Europe/Central Asia/North America by an estimated 5 years. The Welch's ANOVA confirms that mean life expectancy differs by region. Both have p values significantly less than 0.05.* 
 
+## Conclusion
 
-```{r, fig.height = 3.5, fig.width = 10}
-par(mfrow = c(1, 3))
-myResPlots(aov1, "Welch's ANOVA")
-par(mfrow = c(1, 1))
-```
+Our goal was to understand which country-level factors explain the gap in life expectancy across countries. Life expectancy was generally tied to all of these variables of wealth and living conditions. Log health expenditure per capita had a strong positive correlation with life expectancy (r = 0.82). Mostly rural countries live about 5 to 9 years less than mostly urban ones, and both the t-test and bootstrap intervals agree. Air pollution was also clearly related to lower life expectancy (r = -0.47, permutation p-value about 0).
 
+Our final regression model, found by backwards stepwise regression, explains about 82.4% of the variation in life expectancy. The residuals were approximately normal, with three outliers (Eswatini, Lesotho, and Nauru) whose life expectancy is much lower than the model predicts. These point to factors our model does not include, such as HIV/AIDS prevalence and obesity-related disease. The ANOVA showed that mean life expectancy differs by region, mainly because Sub-Saharan Africa is 10 to 15 years lower than every other region.
 
-*The one-way ANOVA was able to be conducted because the ratio of the  largest to smallest standard deviation of life expectancy by region was 1.54, less than the cutoff of 2 typically used. The residual plots for the ANOVA also looked normal, as little heteroskedascity appeared, and the studentized residuals are normally distributed. The one-way ANOVA produced a p-value for <2e-16, suggesting that mean life expectancy differs by region. The Tukey HSD produced plots showing that Sub-Saharan Africa life expectancy is significantly lower than every other region, by an estimated mean of 10-15 years. Europe/Central Asia/North America is estimated to be 4 years higher than East Asia/Pacific. Additionally, Latin America/Caribbean is significantly lower than Europe/Central Asia/North America by an estimated 5 years. The Welch's ANOVA test agrees with the regular ANOVA, showing that mean life expectancy differs by region. Both have p values significantly less than 0.05.* 
-
-# NEED TO FIX THIS
-
-# THEN NEED CONCLUSION.
-Discussion, does mean life expectancy differs between regions (yes) which pairs of regions are significantly different according to Tukey, Welch and Kruskal-Wallis agree with the regular ANOVA.*
+Many predictors are correlated with each other, and some variables use data from different years (2017-2023). Future work could add disease variables such as HIV prevalence, or track countries over time. The impact of 2020 COVID data in our model could also be analyzed.
