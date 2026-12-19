@@ -1,6 +1,8 @@
 ---
 title: "S&DS RMD"
-output: html_document
+output:
+  pdf_document: default
+  html_document: default
 date: "2026-12-08"
 ---
 
@@ -35,7 +37,7 @@ We also leave out `GNI`. The World Bank's income groups are defined using GNI pe
 
 ### 1. Get the World Bank 2024 data
 
-```{r}
+```{r, echo = FALSE}
 # loading the WB 2024 data from class
 wb <- read.csv("https://raw.githubusercontent.com/jreuning/sds230_data/refs/heads/main/WB_2024.csv", as.is = TRUE)
 
