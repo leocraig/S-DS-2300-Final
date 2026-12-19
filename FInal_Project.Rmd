@@ -156,7 +156,7 @@ both <- intersect(wb$Country, wdi_latest$Country)
 #(nomatch <- wb$Country[!wb$Country %in% both])
 
 # are the unmatched countries in wdi under a different name?
-grep("Naoero|Puerto|Somal", wdi_latest$Country, value = TRUE)
+#grep("Naoero|Puerto|Somal", wdi_latest$Country, value = TRUE)
 
 # renaming wdi countries to match wb
 wdi_latest$Country <- gsub("Naoero", "Nauru", wdi_latest$Country, fixed = TRUE)
@@ -256,7 +256,7 @@ dim(le)
 
 ## Descriptive Plots & Summary Information
 
-Finally, because health expenditure is strongly right-skewed, we added a natural log version (`logHealthExp`) to use in our analysis. The final dataset has 217 countries and 12 variables. Countries with missing values were kept, and each analysis uses the countries that have complete data for the variables it involves.
+### Figure 1: Missing Values by Variable
 
 
 ```{r}
@@ -293,8 +293,6 @@ First we show number of missing values (NA entries) for each variable. Only 8 ou
 write.csv(le, "life_exp_clean.csv", row.names = FALSE)
 ```
 
-
-## Descriptive Plots
 
 ```{r, include = FALSE}
 # libraries for plots
@@ -341,27 +339,6 @@ hist(le$logHealthExp, col = "lightgreen", breaks = 15, main = "Log Health Expend
 par(mfrow = c(1, 1))
 ```
 The top two graphs look at the distribution of our response variable, life expectancy. It ranges from just below 53 to 85. The data has a relatively normal distribution, though it is slightly left skewed. This skew is seen on both the normal quantile plot and the histogram. The bottom plots demonstrate that a natural log transformation might be useful to spread out health expenditure data as it is very right skewed.
-
-
-
-### Figure 2: Life expectancy vs. health expenditure, by region
-
-```{r}
-# scatterplot colored by region
-plot(LifeExp ~ logHealthExp, data = le, pch = 19, col = le$RegionCol,
-     xlab = "ln(Health Expenditure per capita)", ylab = "Life Expectancy (years)",
-     main = "Life Expectancy vs. Log Health Expenditure")
-
-# adding regression line
-abline(lm(LifeExp ~ logHealthExp, data = le), lwd = 3, lty = 2)
-
-# correlation in the corner
-mtext(paste("r =", round(cor(le$LifeExp, le$logHealthExp, use = "complete.obs"), 2)), side = 3, adj = 0)
-
-legend("bottomright", levels(le$Region), col = region_cols, pch = 19, cex = .8)
-```
-There is a strong positive linear correlation between life expectancy and ln health expenditure (r = 0.82). Furthermore, when the countries are color-coded by location, there are separations between the grouops. Sub-Saharan Africa is generally in the low life expectancy and log low health expenditure region, while Europe/Central Asia/North America is in the region high on both axes.
-
 
 ### Figure 2: Life Expectancy vs. Log Health Expenditure, with fertility and region
 
@@ -447,7 +424,7 @@ library(PerformanceAnalytics)
 # getting matrix plot of continuous variables
 chart.Correlation(le_cont)
 ```
-All correlations between continuous variables are significant. There are lots of linear trends between the variables that will be explanatory variables in our model, including logHealth Exp vs. Rural, Fertility vs. PM2.5, and Fertility vs. Undernourish.
+All correlations between continuous variables are significant. There are lots of linear trends between the variables that will be explanatory variables in our model, including logHealth Exp vs. Rural, Fertility vs. PM2.5, and Fertility vs. Undernourish. This may later cause problems of multicollinearity.
 
 
 ## Basic Tests
@@ -499,7 +476,12 @@ hist(diffmeans, col = "blue", breaks = 50, main = "Bootstrapped Diff in Mean Lif
      xlab = "Difference in Mean Life Expectancy (years)")
 abline(v = boot_ci, lwd = 3, col = "red")
 abline(v = test1$conf.int, lwd = 3, col = "green", lty = 2)
-legend("topright", c("Original CI", "Boot CI"), lwd = 3, col = c("green", "red"), lty = c(2, 1))
+#legend("topright", c("Original CI", "Boot CI"), lwd = 3, col = c("green", "red"), lty = c(2, 1))
+
+legend("topright", c("Original CI", "Boot CI"), col = c("green", "red"),
+       lty = c(2, 1), lwd = 3, cex = .8)
+
+
 ```
 
 *The original CI and the bootstrapped CI both do not include 0, suggesting that there is a statistically significant difference in mean life expectancy between rural and urban areas. The bootstrapped and the original t-test intervals are very close. The original t-test 95% confidence interval is -10.84 to -6.63, and the bootstrapped 95% confidence interval is -10.81 to -6.66. The bootstrap and t-test confidence intervals are very close, further improving confidence in the result.*
@@ -644,18 +626,25 @@ par(mfrow = c(1, 3))
 myResPlots(aov1, "ANOVA by Region")
 par(mfrow = c(1, 1))
 ```
-
-Welch's (doesn't assume equal variances) and the Kruskal-Wallis test (non-parametric, doesn't assume normality).
-
+Although the ratio of SD's is less than two, let's run a barrett's test to check for equal variance (given residuals are normal, we do not need levene's test).
+```{r}
+bartlett.test(le_region$LifeExp, le_region$Region)
+```
+Given that P < 0.05, we reject the null hypothesis and say that variances are not equal, and thus run a Welch's ANOVA. 
 ```{r}
 # Welch's ANOVA
 oneway.test(LifeExp ~ Region, data = le)
-
-# Kruskal-Wallis non-parametric ANOVA
-kruskal.test(LifeExp ~ Region, data = le)
 ```
 
-*The one-way ANOVA was able to be conducted because the ratio of the  largest to smallest standard deviation of life expectancy by region was 1.54, less than the cutoff of 2 typically used. The residual plots for the ANOVA also looked normal, as little heteroskedascity appeared, and the studentized residuals are normally distributed. The one-way ANOVA produced a p-value for <2e-16, suggesting that mean life expectancy differs by region. The Tukey HSD produced plots showing that Sub-Saharan Africa life expectancy is significantly lower than every other region, by an estimated mean of 10-15 years. Europe/Central Asia/North America is estimated to be 4 years higher than East Asia/Pacific. Additionally, Latin America/Caribbean is significantly lower than Europe/Central Asia/North America by an estimated 5 years. The Welch's ANOVA and Kruskal-Wallis test agree with the regular ANOVA, showing that mean life expectancy differs by region. Both have p values significantly less than 0.05.* 
+
+```{r, fig.height = 3.5, fig.width = 10}
+par(mfrow = c(1, 3))
+myResPlots(aov1, "Welch's ANOVA")
+par(mfrow = c(1, 1))
+```
+
+
+*The one-way ANOVA was able to be conducted because the ratio of the  largest to smallest standard deviation of life expectancy by region was 1.54, less than the cutoff of 2 typically used. The residual plots for the ANOVA also looked normal, as little heteroskedascity appeared, and the studentized residuals are normally distributed. The one-way ANOVA produced a p-value for <2e-16, suggesting that mean life expectancy differs by region. The Tukey HSD produced plots showing that Sub-Saharan Africa life expectancy is significantly lower than every other region, by an estimated mean of 10-15 years. Europe/Central Asia/North America is estimated to be 4 years higher than East Asia/Pacific. Additionally, Latin America/Caribbean is significantly lower than Europe/Central Asia/North America by an estimated 5 years. The Welch's ANOVA test agrees with the regular ANOVA, showing that mean life expectancy differs by region. Both have p values significantly less than 0.05.* 
 
 # NEED TO FIX THIS
 
